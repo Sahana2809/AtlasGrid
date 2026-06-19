@@ -1,0 +1,15 @@
+# Binaries
+/bin/
+/scheduler
+/worker
+/benchmark
+
+# Raft Data
+raft-data/
+
+# OS specific
+.DS_Store
+
+# Go
+vendor/
+*.out
