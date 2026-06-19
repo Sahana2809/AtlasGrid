@@ -13,6 +13,7 @@ The cluster consists of three primary components:
 2. **Compute Workers**: A pool of execution nodes that continuously request ("pull") tasks from the scheduler via gRPC based on their available CPU and RAM.
 3. **PostgreSQL Distributed Queue**: Tasks are stored in PostgreSQL. To prevent race conditions across thousands of requests per second, AtlasGrid uses `FOR UPDATE SKIP LOCKED` to safely hand out database rows to workers.
 4. **Lease Sweeper**: When a worker takes a task, it holds a "lease". If a worker crashes mid-execution (misses its heartbeat), the Lease Sweeper reclaims its tasks and pushes them back to the `PENDING` queue.
+5. **Distributed Tracing**: All gRPC communication is intercepted and propagated using **OpenTelemetry**. Traces are exported to a centralized **Jaeger** backend, enabling live auto-generated dependency graphs and execution timeline analysis.
 
 ---
 
@@ -45,7 +46,7 @@ npm run dev
 
 ## 🏎 Running a Benchmark (Injecting Tasks)
 
-Once the cluster is running, you can inject tasks into the queue using the built-in benchmark CLI.
+Once the cluster is running, you can inject tasks into the queue using the built-in benchmark CLI. The CLI will asynchronously queue the tasks, wait for the cluster to finish, and generate an End-to-End Latency Report.
 
 Run this command from your host machine. It executes the benchmark CLI *inside* the `scheduler-1` container and injects 1,000 tasks directly into the Postgres queue.
 
@@ -53,7 +54,30 @@ Run this command from your host machine. It executes the benchmark CLI *inside* 
 docker compose -f deployments/docker-compose.yml exec scheduler-1 /app/benchmark --jobs 1000 -db "host=postgres user=postgres password=postgres dbname=atlasgrid port=5432 sslmode=disable"
 ```
 
-If you watch the React Dashboard while you run this, you will see the `PENDING` queue spike, and then rapidly drop as the active workers consume the tasks.
+Once all tasks are completed by the workers, the benchmark outputs a performance report:
+```text
+--- Benchmark Report ---
+Scenario: baseline
+Tasks completed: 1000
+Total Duration: 27m33.8s
+Execution Throughput: 0.60 tasks/sec
+P50 Latency: 826.33s
+P95 Latency: 1574.39s
+P99 Latency: 1639.60s
+
+Saved report to benchmark.json
+```
+
+---
+
+## 🔍 Viewing Distributed Traces
+
+AtlasGrid uses **OpenTelemetry** and **Jaeger** to track the exact lifecycle of every distributed task.
+
+1. Navigate to **http://localhost:16686** to open the Jaeger UI.
+2. Select `atlasgrid/worker` from the **Service** dropdown.
+3. Click **Find Traces** to view the exact timeline breakdown of `RequestTask` -> `ExecuteTask` -> `ReportTaskResult`.
+4. Click the **System Architecture** tab to view the auto-generated live dependency graph map of the microservices.
 
 ---
 
